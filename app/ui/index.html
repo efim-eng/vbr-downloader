@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>VBR Downloader</title>
+<style>
+@font-face{font-family:Geist;src:url(fonts/Geist-Variable.woff2) format("woff2");font-weight:100 900}
+@font-face{font-family:GeistMono;src:url(fonts/GeistMono-Variable.woff2) format("woff2");font-weight:100 900}
+:root{--bg:#0C0C0C;--paper:#EEF2EF;--green:#2DE388;--dim:#8A918C;--line:#232523;--line2:#3A3D3A;--red:#FF6B5E;--mono:GeistMono,ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0;border-radius:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--paper);font:14px/1.5 Geist,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;user-select:none;
+background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:50px 50px;background-position:-1px -1px}
+body::before{content:"";position:fixed;inset:0;background:radial-gradient(ellipse at 50% 25%,rgba(12,12,12,.5),var(--bg) 75%);pointer-events:none}
+main{position:relative;flex:1;display:flex;flex-direction:column;padding:26px 28px 0;min-height:0}
+header{display:flex;align-items:center;gap:12px;margin-bottom:26px}
+header img{height:26px}
+header .name{font-family:var(--mono);font-size:13px;letter-spacing:.08em}
+.prompt{display:flex;border:1px solid var(--line2);background:#111211}
+.prompt:focus-within{border-color:var(--paper)}
+.prompt span{font-family:var(--mono);color:var(--dim);padding:0 4px 0 14px;display:flex;align-items:center;font-size:16px}
+.prompt input{flex:1;background:none;border:0;outline:0;color:var(--paper);font:14px var(--mono);padding:15px 8px;min-width:0;user-select:text}
+.prompt input::placeholder{color:var(--dim)}
+.ctrl{display:flex;gap:10px;margin-top:10px}
+.seg{display:flex;flex:1}
+.seg button{flex:1;background:none;border:1px solid var(--line2);color:var(--dim);font:13px var(--mono);letter-spacing:.06em;padding:12px 0;cursor:pointer;margin-right:-1px}
+.seg button:hover{color:var(--paper)}
+.seg button.on{color:var(--paper);border-color:var(--paper);position:relative;z-index:1}
+.go{flex:1;background:var(--green);color:var(--bg);border:0;font:600 15px Geist,sans-serif;cursor:pointer}
+.go:hover{filter:brightness(1.08)}.go:active{transform:translateY(1px)}
+.err{font:12px var(--mono);color:var(--red);min-height:18px;margin-top:8px}
+.list{flex:1;overflow-y:auto;min-height:0;margin-top:14px;padding-bottom:16px}
+.list::-webkit-scrollbar{width:6px}.list::-webkit-scrollbar-thumb{background:var(--line2)}
+.row{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line2)}
+.tag{font:11px var(--mono);color:var(--dim);border:1px solid var(--line2);text-align:center;padding:2px 0}
+.t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub{font:11px var(--mono);color:var(--dim);margin-top:2px;white-space:nowrap;overflow:hidden}
+.sub b{color:var(--paper);font-weight:400}
+.st{font:12px var(--mono);color:var(--dim);display:flex;align-items:center;gap:10px;white-space:nowrap}
+.st.ok{color:var(--green)}.st.bad{color:var(--red)}
+.fold{width:30px;height:30px;border:1px solid var(--line2);background:none;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.fold:hover{border-color:var(--green)}
+.fold svg{width:15px;height:15px}
+.upd{display:none;position:relative;background:var(--paper);color:var(--bg);font:12px var(--mono);padding:8px 28px;cursor:pointer}
+.upd.show{display:block}
+</style>
+</head>
+<body>
+<div class="upd" id="upd"></div>
+<main>
+  <header>
+    <img src="assets/mark.svg" alt="VBR">
+    <div class="name">[ DOWNLOADER ]</div>
+  </header>
+
+  <form id="f">
+    <div class="prompt">
+      <span>&gt;</span>
+      <input id="u" autocomplete="off" spellcheck="false" placeholder="вставь ссылку" autofocus>
+    </div>
+    <div class="ctrl">
+      <div class="seg" id="modes">
+        <button type="button" data-m="video">ВИДЕО</button>
+        <button type="button" data-m="audio">АУДИО</button>
+      </div>
+      <button class="go" type="submit">Скачать</button>
+    </div>
+  </form>
+  <div class="err" id="err"></div>
+
+  <div class="list" id="list"></div>
+</main>
+
+<script>
+const TAG={youtube:"yt",tiktok:"tt",instagram:"ig",web:"www"};
+const FOLDER='<svg viewBox="0 0 16 16" fill="none" stroke="#2DE388" stroke-width="1.5" stroke-linejoin="miter"><path d="M1.5 3.5h5l1.5 2h6.5v7.5h-13z"/></svg>';
+const $=id=>document.getElementById(id);
+let mode="video",api=null;
+const rows={};
+
+function setMode(m){if(m!=="audio")m="video";mode=m;document.querySelectorAll("#modes button").forEach(b=>b.classList.toggle("on",b.dataset.m===m))}
+function bar(p){const n=20,f=Math.round(p/100*n);return "#".repeat(f)+".".repeat(n-f)}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+
+window.vbr={
+ update(j){
+  let r=rows[j.id];
+  if(!r){r=document.createElement("div");r.className="row";$("list").prepend(r);rows[j.id]=r}
+  let sub="",st="";
+  if(j.status==="queued"){sub="в очереди";st="..."}
+  else if(j.status==="downloading"){sub=`<b>${bar(j.progress)}</b> ${Math.floor(j.progress)}%`;st=""}
+  else if(j.status==="processing"){sub=`<b>${bar(99)}</b> ${esc(j.detail||"")}`;st=""}
+  else if(j.status==="done"){sub=esc(j.detail||"");st="готово"}
+  else{sub=esc(j.error||"ошибка");st="ошибка"}
+  const cls=j.status==="done"?"ok":j.status==="error"?"bad":"";
+  r.innerHTML=`<div class="tag">${TAG[j.platform]||"www"}</div>
+   <div style="min-width:0"><div class="t">${esc(j.title)}</div><div class="sub" ${j.status==="error"?'style="color:var(--red);white-space:normal"':""}>${sub}</div></div>
+   <div class="st ${cls}">${st}${j.file?`<button class="fold" title="Открыть папку">${FOLDER}</button>`:""}</div>`;
+  if(j.file)r.querySelector(".fold").onclick=()=>api.reveal(j.file);
+ },
+ newVersion(v,url){const u=$("upd");u.textContent=`> вышла новая версия ${v}, нажми, чтобы скачать`;u.classList.add("show");u.onclick=()=>api.open_url(url)}
+};
+
+$("f").onsubmit=async e=>{e.preventDefault();const v=$("u").value.trim();
+ if(!v){$("err").textContent="> сначала вставь ссылку";return}
+ const r=await api.add(v,mode);
+ if(!r.ok){$("err").textContent="> "+r.error;return}
+ $("u").value="";$("err").textContent=""};
+$("u").oninput=()=>$("err").textContent="";
+$("modes").onclick=e=>{const m=e.target.dataset.m;if(m){setMode(m);api.set("mode",m)}};
+
+async function boot(){
+ api=window.pywebview.api;
+ const s=await api.init();
+ setMode(s.settings.mode);
+ s.jobs.forEach(vbr.update);
+}
+if(window.pywebview)boot();else window.addEventListener("pywebviewready",boot);
+</script>
+</body>
+</html>
