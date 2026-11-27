@@ -1,0 +1,79 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * 1"   # every Monday: rebuild with the newest yt-dlp
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      v: ${{ steps.v.outputs.v }}
+    steps:
+      - id: v
+        run: echo "v=$(date -u +%Y.%-m.%-d).${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows
+          - os: macos-14
+            name: mac-apple-silicon
+          - os: macos-15-intel
+            name: mac-intel
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -U -r requirements.txt
+      - run: python build/build.py ${{ needs.version.outputs.v }}
+
+      - name: Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=${{ needs.version.outputs.v }} build\installer.iss
+          Move-Item "dist\VBR-Downloader-Setup.exe" "dist\VBR-Downloader-Windows.exe"
+
+      - name: Mac dmg
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p dmg && cp -R "dist/VBR Downloader.app" dmg/ && ln -s /Applications dmg/Applications
+          hdiutil create -volname "VBR Downloader" -srcfolder dmg -ov -format UDZO "dist/VBR-Downloader-${{ matrix.name }}.dmg"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            dist/*.exe
+            dist/*.dmg
+
+  release:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.version.outputs.v }}
+          name: VBR Downloader ${{ needs.version.outputs.v }}
+          files: out/*
+          body: |
+            **Windows:** VBR-Downloader-Windows.exe
+            **Mac M1-M4:** VBR-Downloader-mac-apple-silicon.dmg
+            **Mac Intel:** VBR-Downloader-mac-intel.dmg
