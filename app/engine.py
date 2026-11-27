@@ -199,7 +199,7 @@ class Downloader:
         if job.mode == "video" and path and not _is_h264(info):
             job.status, job.detail, job.progress = "processing", "конвертация в mp4", 99
             self._emit(job)
-            path = self._to_h264(path)
+            path = self._to_h264(path, job, info.get("duration"))
 
         job.file = path
         h = info.get("height")
@@ -213,18 +213,36 @@ class Downloader:
         job.status, job.progress = "done", 100
         self._emit(job)
 
-    def _to_h264(self, src):
+    def _to_h264(self, src, job=None, duration=None):
         base, _ = os.path.splitext(src)
         dst = base + ".mp4"
+        tmp = base + ".converting.mp4"
         cmd = [self.ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", src,
                "-map", "0:v:0", "-map", "0:a:0?",
-               "-c:v", "libx264", "-crf", "16", "-preset", "medium",
+               "-c:v", "libx264", "-crf", "16", "-preset", "fast",
                "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "320k",
-               "-movflags", "+faststart", dst]
-        r = subprocess.run(cmd, capture_output=True, text=True, **_no_window())
-        if r.returncode != 0 or not os.path.isfile(dst):
-            raise RuntimeError("ffmpeg: " + (r.stderr or "")[-300:])
+               "-movflags", "+faststart", "-progress", "pipe:1", "-nostats", tmp]
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             text=True, encoding="utf-8", errors="replace",
+                             **_no_window())
+        err = []
+        threading.Thread(target=lambda: err.extend(p.stderr), daemon=True).start()
+        for line in p.stdout:
+            if job and duration and line.startswith("out_time_us="):
+                try:
+                    pct = int(line.split("=")[1]) / 1e6 / duration * 100
+                    job.detail = f"конвертация {min(99, int(pct))}%"
+                    self._emit(job)
+                except ValueError:
+                    pass
+        p.wait()
+        if p.returncode != 0 or not os.path.isfile(tmp):
+            if os.path.exists(tmp):
+                os.remove(tmp)
+            raise RuntimeError("Не получилось конвертировать видео: "
+                               + "".join(err)[-200:])
         os.remove(src)
+        os.replace(tmp, dst)
         return dst
 
 
