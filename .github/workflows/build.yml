@@ -27,10 +27,8 @@ jobs:
         include:
           - os: windows-latest
             name: windows
-          - os: macos-15
-            name: mac-apple-silicon
           - os: macos-15-intel
-            name: mac-intel
+            name: mac
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -79,5 +77,4 @@ jobs:
           files: out/*
           body: |
             **Windows:** VBR-Downloader-Windows.exe
-            **Mac M1-M4:** VBR-Downloader-mac-apple-silicon.dmg
-            **Mac Intel:** VBR-Downloader-mac-intel.dmg
+            **Mac (любой):** VBR-Downloader-mac.dmg
