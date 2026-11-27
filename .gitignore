@@ -1,0 +1,10 @@
+dist/
+pyi-work/
+*.spec
+app/bin/
+app/version.json
+app/ui/fonts/*.woff2
+build/icon.*
+__pycache__/
+preview.png
+app/ui/fonts/
