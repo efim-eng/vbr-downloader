@@ -27,7 +27,7 @@ jobs:
         include:
           - os: windows-latest
             name: windows
-          - os: macos-14
+          - os: macos-15
             name: mac-apple-silicon
           - os: macos-15-intel
             name: mac-intel
@@ -51,7 +51,11 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           mkdir -p dmg && cp -R "dist/VBR Downloader.app" dmg/ && ln -s /Applications dmg/Applications
-          hdiutil create -volname "VBR Downloader" -srcfolder dmg -ov -format UDZO "dist/VBR-Downloader-${{ matrix.name }}.dmg"
+          for i in 1 2 3 4 5 6; do
+            hdiutil create -volname "VBR Downloader" -srcfolder dmg -ov -format UDZO "dist/VBR-Downloader-${{ matrix.name }}.dmg" && break
+            echo "hdiutil busy, retry $i"; sleep 10
+          done
+          test -f "dist/VBR-Downloader-${{ matrix.name }}.dmg"
 
       - uses: actions/upload-artifact@v4
         with:
